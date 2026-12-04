@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: agentgate-postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=agentgate
+      - POSTGRES_PASSWORD=agentgate
+      - POSTGRES_DB=agentgate
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U agentgate -d agentgate"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  agentgate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agentgate-gateway
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      - DATABASE_URL=postgresql+psycopg://agentgate:agentgate@postgres:5432/agentgate
+      - SANDBOX_ROOT=/app/demo_workspace/sample_files
+    volumes:
+      - agentgate_workspace:/app/demo_workspace/sample_files
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  postgres_data:
+  agentgate_workspace:
